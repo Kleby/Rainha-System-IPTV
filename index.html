@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark light" />
+<link rel="icon" href="data:," />
+<title>IPTV Player</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+<style>
+  :root{
+    --bg:#0c0d10; --bg2:#121318; --card:#17181e; --card2:#1e1f27;
+    --line:#26272f; --txt:#f2f0ea; --muted:#9b978c; --faint:#6d6a61;
+    --gold:#e8b33c; --gold2:#c98f1b; --gold-soft:rgba(232,179,60,.14);
+    --danger:#e5534b; --ok:#3fb96f;
+    --radius:14px;
+    --bottom-pad:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#f4f2ec; --bg2:#eceade; --card:#ffffff; --card2:#f6f4ec; --line:#ddd8c8; --txt:#1d1c17; --muted:#6b675c; --faint:#9a968a; --gold-soft:rgba(201,143,27,.12); }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--txt);
+    font-family:"Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    padding-bottom:var(--bottom-pad);
+    -webkit-font-smoothing:antialiased;
+  }
+  button,[role="button"],select,input{font:inherit}
+  button{cursor:pointer}
+  .hidden{display:none !important}
+
+  /* ---------- LOGIN ---------- */
+  #loginView{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px 16px 40px}
+  .login-box{width:100%;max-width:430px}
+  .login-head{text-align:center;margin-bottom:22px}
+  .login-head .crown{font-size:40px;line-height:1}
+  .login-head h1{font-size:30px;margin:8px 0 4px;letter-spacing:.2px;font-weight:800}
+  .login-head p{margin:0;color:var(--muted);font-size:14.5px}
+  .mode-switch{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:5px;margin-bottom:18px}
+  .mode-switch button{min-height:44px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-weight:700;font-size:15px}
+  .mode-switch button.on{background:var(--gold);color:#191204}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:13px;font-weight:700;color:var(--muted);margin-bottom:6px;letter-spacing:.3px}
+  .field input,.field select{
+    width:100%;min-height:48px;padding:10px 14px;border-radius:11px;
+    border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:16px;outline:none;
+  }
+  .field input:focus,.field select:focus{border-color:var(--gold)}
+  .field .hint{font-size:12.5px;color:var(--faint);margin-top:6px;line-height:1.45}
+  .btn-gold{
+    width:100%;min-height:52px;border:0;border-radius:12px;background:var(--gold);color:#191204;
+    font-size:16.5px;font-weight:800;letter-spacing:.2px;
+  }
+  .btn-gold:active{background:var(--gold2)}
+  .btn-gold:disabled{opacity:.55;cursor:wait}
+  .login-err{display:none;margin-top:14px;background:rgba(229,83,75,.12);border:1px solid rgba(229,83,75,.4);color:#ff9d97;border-radius:11px;padding:11px 13px;font-size:14px;line-height:1.5}
+  @media (prefers-color-scheme: light){ .login-err{color:#b3261e} }
+  .login-err.show{display:block}
+  .login-note{margin-top:18px;text-align:center;font-size:12.5px;color:var(--faint);line-height:1.55}
+
+  /* ---------- APP ---------- */
+  header.top{
+    position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1px solid var(--line);
+    padding:10px 14px 0;
+  }
+  .top-row{display:flex;align-items:center;gap:10px}
+  .acct{min-width:0;flex:1}
+  .acct .who{font-weight:800;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .acct .exp{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .acct .exp b{color:var(--gold)}
+  .btn-ghost{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-weight:700;font-size:14px;flex:none}
+  .search-row{margin:10px 0}
+  .search-row input{
+    width:100%;min-height:46px;padding:10px 14px;border-radius:11px;border:1px solid var(--line);
+    background:var(--card);color:var(--txt);font-size:16px;outline:none;
+  }
+  .search-row input:focus{border-color:var(--gold)}
+  nav.tabs{display:flex;gap:6px}
+  nav.tabs button{
+    flex:1;min-height:46px;border:0;background:transparent;color:var(--muted);
+    font-size:16px;font-weight:800;border-bottom:3px solid transparent;padding:6px 4px;
+  }
+  nav.tabs button.on{color:var(--txt);border-bottom-color:var(--gold)}
+  nav.tabs button .n{font-size:12px;font-weight:700;color:var(--faint);display:block}
+  nav.tabs button.on .n{color:var(--gold)}
+
+  .cats{
+    display:flex;gap:8px;overflow-x:auto;padding:12px 14px 4px;scrollbar-width:none;
+    -webkit-overflow-scrolling:touch;
+  }
+  .cats::-webkit-scrollbar{display:none}
+  .chip{
+    flex:none;min-height:38px;padding:6px 15px;border-radius:999px;border:1px solid var(--line);
+    background:var(--card);color:var(--muted);font-size:14px;font-weight:700;white-space:nowrap;
+  }
+  .chip.on{background:var(--gold);border-color:var(--gold);color:#191204}
+  .chip .c{opacity:.65;font-weight:600;font-size:12.5px}
+
+  main{padding:10px 14px 30px;max-width:1400px;margin:0 auto}
+  .status-line{font-size:13px;color:var(--muted);margin:6px 2px 12px;min-height:18px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:12px}
+  @media(min-width:700px){ .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px} }
+  .item{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;
+    text-align:left;padding:0;color:var(--txt);display:flex;flex-direction:column;width:100%;
+  }
+  .item:active{border-color:var(--gold)}
+  .thumb{position:relative;aspect-ratio:2/3;background:var(--card2);overflow:hidden}
+  .thumb.wide{aspect-ratio:16/10}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .thumb .ph{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:26px;font-weight:800;color:var(--faint);padding:8px;text-align:center;line-height:1.2;
+  }
+  .thumb .live-dot{position:absolute;top:8px;left:8px;background:var(--danger);color:#fff;font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:999px;letter-spacing:.6px}
+  .item .meta{padding:9px 10px 11px}
+  .item .name{font-size:13.5px;font-weight:700;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:35px}
+  .item .sub{font-size:12px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item .stars{color:var(--gold);font-size:12px;margin-top:3px}
+  .more-wrap{text-align:center;margin:22px 0 6px}
+  .btn-more{min-height:48px;padding:0 26px;border-radius:12px;border:1px solid var(--gold);background:var(--gold-soft);color:var(--gold);font-weight:800;font-size:15px}
+  .empty{padding:56px 20px;text-align:center;color:var(--muted)}
+  .empty .big{font-size:34px;margin-bottom:8px}
+  .spin{width:38px;height:38px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--gold);animation:sp 0.8s linear infinite;margin:60px auto}
+  @keyframes sp{to{transform:rotate(360deg)}}
+
+  /* ---------- PLAYER / DETAIL MODALS ---------- */
+  .overlay{
+    position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.72);display:flex;align-items:flex-end;justify-content:center;
+  }
+  @media(min-width:760px){ .overlay{align-items:center;padding:22px} }
+  .sheet{
+    background:var(--bg2);color:var(--txt);width:100%;max-width:860px;max-height:94dvh;overflow-y:auto;
+    border-radius:18px 18px 0 0;border:1px solid var(--line);
+    padding-bottom:var(--bottom-pad);
+  }
+  @media(min-width:760px){ .sheet{border-radius:18px} }
+  .player-wrap{background:#000;aspect-ratio:16/9;width:100%}
+  .player-wrap video{width:100%;height:100%;display:block;background:#000}
+  .sheet-body{padding:16px 18px 22px}
+  .sheet-body h2{margin:0 0 4px;font-size:21px;line-height:1.25}
+  .sheet-body .subline{color:var(--muted);font-size:13.5px;margin-bottom:10px}
+  .sheet-body .desc{font-size:14.5px;line-height:1.6;color:var(--txt);opacity:.92}
+  .sheet-body .epg{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+  .sheet-body .epg h3{margin:0 0 8px;font-size:14px;color:var(--gold)}
+  .epg-row{display:flex;gap:10px;font-size:13.5px;padding:5px 0;border-bottom:1px dashed var(--line)}
+  .epg-row:last-child{border-bottom:0}
+  .epg-row .t{color:var(--muted);flex:none;font-variant-numeric:tabular-nums}
+  .btn-close{
+    position:sticky;top:0;float:right;margin:10px 10px 0 0;z-index:5;
+    width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:19px;line-height:1;
+  }
+  .season{margin-top:16px}
+  .season h3{margin:0 0 8px;font-size:15.5px;color:var(--gold)}
+  .ep{
+    display:flex;align-items:center;gap:12px;width:100%;text-align:left;min-height:52px;
+    background:var(--card);border:1px solid var(--line);border-radius:11px;padding:9px 12px;margin-bottom:8px;color:var(--txt);
+  }
+  .ep .num{flex:none;width:34px;height:34px;border-radius:9px;background:var(--gold-soft);color:var(--gold);font-weight:800;display:flex;align-items:center;justify-content:center;font-size:14px}
+  .ep .t{font-size:14.5px;font-weight:600;line-height:1.35}
+  .ep .d{font-size:12px;color:var(--muted)}
+  .play-err{display:none;margin:12px 18px 0;background:rgba(229,83,75,.12);border:1px solid rgba(229,83,75,.4);color:#ff9d97;border-radius:11px;padding:11px 13px;font-size:14px;line-height:1.5}
+  .play-err.show{display:block}
+  .ext-link{display:inline-block;margin-top:14px;color:var(--gold);font-weight:700;font-size:14.5px;padding:8px 2px;min-height:36px}
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<section id="loginView">
+  <div class="login-box">
+    <div class="login-head">
+      <div class="crown" aria-hidden="true">👑</div>
+      <h1>IPTV Player</h1>
+      <p>Canais ao vivo, filmes e séries da sua assinatura</p>
+    </div>
+
+    <div class="mode-switch" role="tablist" aria-label="Forma de entrar">
+      <button type="button" id="modeXc" class="on">Servidor XC / API</button>
+      <button type="button" id="modeM3u">URL da lista M3U</button>
+    </div>
+
+    <form id="formXc" autocomplete="off">
+      <div class="field">
+        <label for="serverSel">Servidor</label>
+        <select id="serverSel">
+          <option value="http://ded30.com">ded30.com (recomendado)</option>
+          <option value="http://ded34.com">ded34.com (recomendado)</option>
+          <option value="custom">Outro servidor…</option>
+        </select>
+      </div>
+      <div class="field hidden" id="customServerField">
+        <label for="serverCustom">Endereço do servidor</label>
+        <input id="serverCustom" type="text" inputmode="url" placeholder="http://meuservidor.com:8080" />
+      </div>
+      <div class="field">
+        <label for="xcUser">Usuário</label>
+        <input id="xcUser" type="text" autocomplete="username" placeholder="Seu usuário da assinatura" />
+      </div>
+      <div class="field">
+        <label for="xcPass">Senha</label>
+        <input id="xcPass" type="password" autocomplete="current-password" placeholder="Sua senha" />
+      </div>
+      <button class="btn-gold" type="submit" id="btnXc">Entrar e carregar</button>
+    </form>
+
+    <form id="formM3u" class="hidden" autocomplete="off">
+      <div class="field">
+        <label for="m3uUrl">URL da lista M3U</label>
+        <input id="m3uUrl" type="text" inputmode="url" placeholder="http://servidor/get.php?username=…&amp;password=…&amp;type=m3u_plus" />
+        <div class="hint">Cole a URL completa da sua lista (a mesma do <b>get.php</b> do painel). O app lê os canais, filmes e séries dela e separa tudo por categoria usando o grupo de cada item.</div>
+      </div>
+      <button class="btn-gold" type="submit" id="btnM3u">Carregar lista</button>
+    </form>
+
+    <div class="login-err" id="loginErr"></div>
+    <p class="login-note">Suas credenciais ficam só nesta sessão, neste aparelho — nada é salvo nem enviado para outro lugar além do seu próprio servidor de IPTV.</p>
+  </div>
+</section>
+
+<!-- ================= APP ================= -->
+<section id="appView" class="hidden">
+  <header class="top">
+    <div class="top-row">
+      <div class="acct">
+        <div class="who" id="acctWho">—</div>
+        <div class="exp" id="acctExp"></div>
+      </div>
+      <button class="btn-ghost" id="btnReload" type="button">↻ Atualizar</button>
+      <button class="btn-ghost" id="btnLogout" type="button">Sair</button>
+    </div>
+    <div class="search-row">
+      <input id="searchInput" type="search" placeholder="Buscar canal, filme ou série…" />
+    </div>
+    <nav class="tabs" aria-label="Seções">
+      <button type="button" data-tab="live" class="on">📺 Ao Vivo <span class="n" id="cntLive"></span></button>
+      <button type="button" data-tab="vod">🎬 Filmes <span class="n" id="cntVod"></span></button>
+      <button type="button" data-tab="series">🍿 Séries <span class="n" id="cntSeries"></span></button>
+    </nav>
+  </header>
+
+  <div class="cats" id="catBar"></div>
+  <main>
+    <div class="status-line" id="statusLine"></div>
+    <div id="content"></div>
+  </main>
+</section>
+
+<!-- ================= PLAYER / DETAIL ================= -->
+<div class="overlay hidden" id="overlay">
+  <div class="sheet" role="dialog" aria-modal="true">
+    <button class="btn-close" id="btnClose" type="button" aria-label="Fechar">✕</button>
+    <div class="player-wrap hidden" id="playerWrap"><video id="video" controls playsinline></video></div>
+    <div class="play-err" id="playErr"></div>
+    <div class="sheet-body" id="sheetBody"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   IPTV Player — XC API + M3U
+   ============================================================ */
+var state = {
+  mode: null,            // 'xc' | 'm3u'
+  server: "", user: "", pass: "",
+  m3uUrl: "",
+  tab: "live",
+  cat: "all",
+  search: "",
+  shown: 120,
+  data: { live: [], vod: [], series: [] },
+  cats: { live: [], vod: [], series: [] },
+  hls: null
+};
+
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+
+/* Busca direta no servidor do usuário — as credenciais nunca passam por terceiros */
+function fetchText(url){
+  return fetch(url).then(function(r){
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.text();
+  }).catch(function(){
+    throw new Error("Não foi possível conectar ao servidor. Confira o endereço, usuário e senha — e se o servidor permite acesso de aplicativos web (CORS).");
+  });
+}
+function fetchJSON(url){
+  return fetchText(url).then(function(t){
+    try { return JSON.parse(t); } catch(e){ throw new Error("Resposta inválida do servidor."); }
+  });
+}
+
+/* ---------------- Login: troca de modo ---------------- */
+$("modeXc").addEventListener("click", function(){ setMode("xc"); });
+$("modeM3u").addEventListener("click", function(){ setMode("m3u"); });
+function setMode(m){
+  $("modeXc").classList.toggle("on", m === "xc");
+  $("modeM3u").classList.toggle("on", m === "m3u");
+  $("formXc").classList.toggle("hidden", m !== "xc");
+  $("formM3u").classList.toggle("hidden", m !== "m3u");
+  hideLoginErr();
+}
+$("serverSel").addEventListener("change", function(){
+  $("customServerField").classList.toggle("hidden", this.value !== "custom");
+});
+function loginErr(msg){ var e = $("loginErr"); e.textContent = msg; e.classList.add("show"); }
+function hideLoginErr(){ $("loginErr").classList.remove("show"); }
+
+/* ---------------- XC API ---------------- */
+function apiUrl(action, extra){
+  var u = state.server + "/player_api.php?username=" + encodeURIComponent(state.user) +
+          "&password=" + encodeURIComponent(state.pass) + "&action=" + action;
+  if (extra) u += extra;
+  return u;
+}
+function streamUrl(kind, id, ext){
+  var base = state.server;
+  if (kind === "live") return base + "/live/" + encodeURIComponent(state.user) + "/" + encodeURIComponent(state.pass) + "/" + id + ".m3u8";
+  if (kind === "vod") return base + "/movie/" + encodeURIComponent(state.user) + "/" + encodeURIComponent(state.pass) + "/" + id + "." + (ext || "mp4");
+  return base + "/series/" + encodeURIComponent(state.user) + "/" + encodeURIComponent(state.pass) + "/" + id + "." + (ext || "mp4");
+}
+function normCats(arr){
+  return (arr || []).map(function(c){ return { id: String(c.category_id), name: c.category_name || "Sem categoria" }; });
+}
+function loadXC(){
+  return fetchJSON(apiUrl("get_live_categories")).catch(function(){ return []; }).then(function(lc){
+    return Promise.all([
+      Promise.resolve(lc),
+      fetchJSON(apiUrl("get_vod_categories")).catch(function(){ return []; }),
+      fetchJSON(apiUrl("get_series_categories")).catch(function(){ return []; }),
+      fetchJSON(apiUrl("get_live_streams")).catch(function(){ return []; }),
+      fetchJSON(apiUrl("get_vod_streams")).catch(function(){ return []; }),
+      fetchJSON(apiUrl("get_series")).catch(function(){ return []; })
+    ]);
+  }).then(function(r){
+    state.cats.live = normCats(r[0]); state.cats.vod = normCats(r[1]); state.cats.series = normCats(r[2]);
+    state.data.live = (r[3] || []).map(function(s){ return { id: String(s.stream_id), name: s.name || "", img: s.stream_icon || "", cat: String(s.category_id || ""), kind: "live", url: streamUrl("live", s.stream_id), rating: "" }; });
+    state.data.vod = (r[4] || []).map(function(s){ return { id: String(s.stream_id), name: s.name || "", img: s.stream_icon || "", cat: String(s.category_id || ""), kind: "vod", ext: s.container_extension || "mp4", url: streamUrl("vod", s.stream_id, s.container_extension), rating: s.rating || "" }; });
+    state.data.series = (r[5] || []).map(function(s){ return { id: String(s.series_id), name: s.name || "", img: s.cover || "", cat: String(s.category_id || ""), kind: "series", rating: s.rating || "", year: s.releaseDate ? String(s.releaseDate).slice(0,4) : "", plot: s.plot || "" }; });
+    if (!state.data.live.length && !state.data.vod.length && !state.data.series.length)
+      throw new Error("O servidor respondeu, mas nenhuma lista foi carregada. Confira usuário e senha.");
+  });
+}
+
+/* ---------------- M3U ---------------- */
+function parseM3U(text){
+  var lines = text.split(/\r?\n/), out = [], cur = null;
+  for (var i = 0; i < lines.length; i++){
+    var line = lines[i].trim();
+    if (line.indexOf("#EXTINF") === 0){
+      cur = { name: "", img: "", cat: "Sem categoria" };
+      var nameMatch = line.match(/,(.*)$/);
+      if (nameMatch) cur.name = nameMatch[1].trim();
+      var logo = line.match(/tvg-logo="([^"]*)"/); if (logo) cur.img = logo[1];
+      var grp = line.match(/group-title="([^"]*)"/); if (grp && grp[1].trim()) cur.cat = grp[1].trim();
+    } else if (line && line.charAt(0) !== "#" && cur){
+      cur.url = line;
+      var low = line.toLowerCase();
+      if (low.indexOf("/series/") > -1) cur.kind = "series";
+      else if (low.indexOf("/movie/") > -1 || /\.(mp4|mkv|avi|mov)(\?|$)/.test(low)) cur.kind = "vod";
+      else cur.kind = "live";
+      cur.id = "m" + out.length;
+      out.push(cur); cur = null;
+    }
+  }
+  return out;
+}
+function loadM3U(){
+  return fetchText(state.m3uUrl).then(function(text){
+    if (text.indexOf("#EXTM3U") === -1 && text.indexOf("#EXTINF") === -1)
+      throw new Error("A URL não retornou uma lista M3U válida.");
+    var items = parseM3U(text);
+    if (!items.length) throw new Error("A lista M3U veio vazia.");
+    ["live","vod","series"].forEach(function(k){
+      var inTab = items.filter(function(it){ return it.kind === k; });
+      // Séries via M3U chegam como episódios soltos: agrupa pelo nome da série
+      if (k === "series"){
+        var byName = {};
+        inTab.forEach(function(ep){
+          var base = ep.name.replace(/\s*[-–]?\s*S\d+\s*E\d+.*$/i, "").replace(/\s+\d+x\d+.*$/i, "").trim() || ep.name;
+          if (!byName[base]) byName[base] = { id: "grp" + Object.keys(byName).length, name: base, img: ep.img, cat: ep.cat, kind: "series", episodes: [] };
+          byName[base].episodes.push(ep);
+        });
+        state.data.series = Object.keys(byName).map(function(n){ return byName[n]; });
+      } else {
+        state.data[k] = inTab;
+      }
+      var seen = {}, cats = [];
+      state.data[k].forEach(function(it){ if (!seen[it.cat]){ seen[it.cat] = 1; cats.push({ id: it.cat, name: it.cat }); } });
+      cats.sort(function(a,b){ return a.name.localeCompare(b.name, "pt-BR"); });
+      state.cats[k] = cats;
+    });
+  });
+}
+
+/* ---------------- Entrar ---------------- */
+function enterApp(who, expText){
+  $("acctWho").textContent = who;
+  $("acctExp").innerHTML = expText || "";
+  $("loginView").classList.add("hidden");
+  $("appView").classList.remove("hidden");
+  updateCounts(); renderCats(); renderGrid();
+}
+$("formXc").addEventListener("submit", function(ev){
+  ev.preventDefault(); hideLoginErr();
+  var sel = $("serverSel").value;
+  var server = (sel === "custom" ? $("serverCustom").value.trim() : sel).replace(/\/+$/, "");
+  var user = $("xcUser").value.trim(), pass = $("xcPass").value;
+  if (!server || !user || !pass){ loginErr("Preencha servidor, usuário e senha."); return; }
+  if (!/^https?:\/\//i.test(server)) server = "http://" + server;
+  state.mode = "xc"; state.server = server; state.user = user; state.pass = pass;
+  var btn = $("btnXc"); btn.disabled = true; btn.textContent = "Conectando…";
+  fetchJSON(apiUrl("")).then(function(info){
+    var ui = info && info.user_info;
+    if (!ui || ui.auth === 0 || ui.auth === "0") throw new Error("Usuário ou senha incorretos (o servidor recusou o login).");
+    if (ui.status && String(ui.status).toLowerCase() !== "active") throw new Error("Assinatura com status: " + ui.status);
+    var exp = "";
+    if (ui.exp_date){
+      var d = new Date(parseInt(ui.exp_date, 10) * 1000);
+      exp = "Vence em <b>" + d.toLocaleDateString("pt-BR") + "</b>";
+    }
+    return loadXC().then(function(){ enterApp(user + " · " + server.replace(/^https?:\/\//, ""), exp); });
+  }).catch(function(e){ loginErr(e.message || "Falha ao entrar."); })
+    .then(function(){ btn.disabled = false; btn.textContent = "Entrar e carregar"; });
+});
+$("formM3u").addEventListener("submit", function(ev){
+  ev.preventDefault(); hideLoginErr();
+  var url = $("m3uUrl").value.trim();
+  if (!url){ loginErr("Cole a URL da lista M3U."); return; }
+  state.mode = "m3u"; state.m3uUrl = url;
+  var btn = $("btnM3u"); btn.disabled = true; btn.textContent = "Carregando lista…";
+  loadM3U().then(function(){
+    var host = url.replace(/^https?:\/\//, "").split("/")[0];
+    enterApp("Lista M3U · " + host, state.data.live.length + state.data.vod.length + state.data.series.length + " itens carregados");
+  }).catch(function(e){ loginErr(e.message || "Falha ao carregar a lista."); })
+    .then(function(){ btn.disabled = false; btn.textContent = "Carregar lista"; });
+});
+$("btnLogout").addEventListener("click", function(){
+  stopPlayer(); closeSheet();
+  state.data = { live: [], vod: [], series: [] };
+  state.cats = { live: [], vod: [], series: [] };
+  state.search = ""; $("searchInput").value = "";
+  $("appView").classList.add("hidden");
+  $("loginView").classList.remove("hidden");
+});
+$("btnReload").addEventListener("click", function(){
+  setStatus("Atualizando…");
+  var p = state.mode === "xc" ? loadXC() : loadM3U();
+  p.then(function(){ updateCounts(); renderCats(); renderGrid(); })
+   .catch(function(e){ setStatus("Erro ao atualizar: " + e.message); });
+});
+
+/* ---------------- Abas / categorias / busca ---------------- */
+document.querySelectorAll("nav.tabs button").forEach(function(b){
+  b.addEventListener("click", function(){
+    state.tab = b.getAttribute("data-tab"); state.cat = "all"; state.shown = 120;
+    document.querySelectorAll("nav.tabs button").forEach(function(x){ x.classList.toggle("on", x === b); });
+    renderCats(); renderGrid();
+  });
+});
+var searchTimer = null;
+$("searchInput").addEventListener("input", function(){
+  clearTimeout(searchTimer);
+  var v = this.value;
+  searchTimer = setTimeout(function(){ state.search = v.trim().toLowerCase(); state.shown = 120; renderGrid(); }, 220);
+});
+function updateCounts(){
+  $("cntLive").textContent = state.data.live.length ? state.data.live.length.toLocaleString("pt-BR") + " canais" : "";
+  $("cntVod").textContent = state.data.vod.length ? state.data.vod.length.toLocaleString("pt-BR") + " filmes" : "";
+  $("cntSeries").textContent = state.data.series.length ? state.data.series.length.toLocaleString("pt-BR") + " séries" : "";
+}
+function catName(id){
+  var c = state.cats[state.tab].filter(function(x){ return x.id === id; })[0];
+  return c ? c.name : "";
+}
+function renderCats(){
+  var bar = $("catBar"), items = state.data[state.tab];
+  var counts = {};
+  items.forEach(function(it){ counts[it.cat] = (counts[it.cat] || 0) + 1; });
+  var html = '<button type="button" class="chip' + (state.cat === "all" ? " on" : "") + '" data-cat="all">Tudo <span class="c">' + items.length.toLocaleString("pt-BR") + '</span></button>';
+  state.cats[state.tab].forEach(function(c){
+    if (!counts[c.id]) return;
+    html += '<button type="button" class="chip' + (state.cat === c.id ? " on" : "") + '" data-cat="' + esc(c.id) + '">' + esc(c.name) + ' <span class="c">' + counts[c.id].toLocaleString("pt-BR") + '</span></button>';
+  });
+  bar.innerHTML = html;
+  bar.querySelectorAll(".chip").forEach(function(ch){
+    ch.addEventListener("click", function(){ state.cat = ch.getAttribute("data-cat"); state.shown = 120; renderCats(); renderGrid(); });
+  });
+}
+function setStatus(t){ $("statusLine").textContent = t || ""; }
+function filtered(){
+  var q = state.search;
+  return state.data[state.tab].filter(function(it){
+    if (state.cat !== "all" && it.cat !== state.cat) return false;
+    if (q && it.name.toLowerCase().indexOf(q) === -1) return false;
+    return true;
+  });
+}
+function stars(r){
+  var v = parseFloat(r); if (!v) return "";
+  return "★ " + v.toFixed(1).replace(".", ",");
+}
+function renderGrid(){
+  var list = filtered(), box = $("content");
+  var label = state.tab === "live" ? "canais" : state.tab === "vod" ? "filmes" : "séries";
+  setStatus(list.length.toLocaleString("pt-BR") + " " + label + (state.cat !== "all" ? " em " + catName(state.cat) : "") + (state.search ? " para “" + state.search + "”" : ""));
+  if (!list.length){
+    box.innerHTML = '<div class="empty"><div class="big">🔍</div>Nada encontrado aqui.<br/>Tente outra busca ou categoria.</div>';
+    return;
+  }
+  var slice = list.slice(0, state.shown);
+  var html = '<div class="grid">';
+  slice.forEach(function(it, idx){
+    html += '<button type="button" class="item" data-idx="' + idx + '">' +
+      '<span class="thumb' + (state.tab === "live" ? " wide" : "") + '">' +
+        (it.img ? '<img loading="lazy" alt="" src="' + esc(it.img) + '" onerror="this.remove()">' : "") +
+        '<span class="ph">' + esc(it.name.slice(0, 28)) + '</span>' +
+        (state.tab === "live" ? '<span class="live-dot">AO VIVO</span>' : "") +
+      '</span>' +
+      '<span class="meta"><span class="name">' + esc(it.name) + '</span>' +
+      '<span class="sub">' + esc(catName(it.cat) || it.cat || "") + (it.year ? " · " + esc(it.year) : "") + '</span>' +
+      (stars(it.rating) ? '<span class="stars">' + stars(it.rating) + '</span>' : "") +
+      '</span></button>';
+  });
+  html += "</div>";
+  if (list.length > state.shown)
+    html += '<div class="more-wrap"><button type="button" class="btn-more" id="btnMore">Mostrar mais (' + (list.length - state.shown).toLocaleString("pt-BR") + ' restantes)</button></div>';
+  box.innerHTML = html;
+  box.querySelectorAll(".item").forEach(function(el){
+    el.addEventListener("click", function(){ openItem(slice[parseInt(el.getAttribute("data-idx"), 10)]); });
+  });
+  var more = $("btnMore");
+  if (more) more.addEventListener("click", function(){ state.shown += 240; renderGrid(); });
+}
+
+/* ---------------- Player / detalhes ---------------- */
+function openSheet(){ $("overlay").classList.remove("hidden"); document.body.style.overflow = "hidden"; }
+function closeSheet(){ $("overlay").classList.add("hidden"); document.body.style.overflow = ""; stopPlayer(); }
+$("btnClose").addEventListener("click", closeSheet);
+$("overlay").addEventListener("click", function(e){ if (e.target === this) closeSheet(); });
+function stopPlayer(){
+  var v = $("video");
+  if (state.hls){ try { state.hls.destroy(); } catch(e){} state.hls = null; }
+  try { v.pause(); v.removeAttribute("src"); v.load(); } catch(e){}
+  $("playerWrap").classList.add("hidden");
+  $("playErr").classList.remove("show");
+}
+function playErr(msg){ var e = $("playErr"); e.textContent = msg; e.classList.add("show"); }
+function play(url, isLive){
+  stopPlayer();
+  $("playerWrap").classList.remove("hidden");
+  var v = $("video");
+  var isHls = /\.m3u8($|\?)/i.test(url) || isLive;
+  if (isHls && window.Hls && Hls.isSupported()){
+    var hls = new Hls({ maxBufferLength: 30 });
+    state.hls = hls;
+    hls.loadSource(url); hls.attachMedia(v);
+    hls.on(Hls.Events.MANIFEST_PARSED, function(){ v.play().catch(function(){}); });
+    hls.on(Hls.Events.ERROR, function(ev, data){
+      if (data && data.fatal) playErr("Não foi possível reproduzir este conteúdo no navegador (o servidor pode estar bloqueando a reprodução externa). Tente outro item.");
+    });
+  } else if (isHls && v.canPlayType("application/vnd.apple.mpegurl")){
+    v.src = url; v.play().catch(function(){});
+  } else {
+    v.src = url;
+    v.play().catch(function(){ playErr("Não foi possível reproduzir este arquivo no navegador."); });
+  }
+  $("playerWrap").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function b64decode(s){
+  try { return decodeURIComponent(escape(atob(s))); } catch(e){ try { return atob(s); } catch(e2){ return s || ""; } }
+}
+function fmtTime(ts){
+  var d = new Date(parseInt(ts, 10) * 1000);
+  return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+function openItem(it){
+  if (!it) return;
+  openSheet();
+  $("sheetBody").innerHTML = '<div class="spin"></div>';
+  stopPlayer();
+  if (it.kind === "live"){
+    $("sheetBody").innerHTML = "<h2>" + esc(it.name) + "</h2><div class='subline'>" + esc(catName(it.cat) || it.cat || "Ao vivo") + "</div><div class='epg' id='epgBox'><h3>Programação</h3><div style='color:var(--muted);font-size:13.5px'>Carregando…</div></div>";
+    play(it.url, true);
+    if (state.mode === "xc"){
+      fetchJSON(apiUrl("get_short_epg", "&stream_id=" + encodeURIComponent(it.id) + "&limit=6")).then(function(epg){
+        var box = $("epgBox"); if (!box) return;
+        var rows = (epg && epg.epg_listings) || [];
+        if (!rows.length){ box.innerHTML = "<h3>Programação</h3><div style='color:var(--muted);font-size:13.5px'>Guia de programação não disponível para este canal.</div>"; return; }
+        var html = "<h3>Programação</h3>";
+        rows.slice(0, 6).forEach(function(r){
+          html += "<div class='epg-row'><span class='t'>" + fmtTime(r.start_timestamp) + "–" + fmtTime(r.stop_timestamp) + "</span><span>" + esc(b64decode(r.title)) + "</span></div>";
+        });
+        box.innerHTML = html;
+      }).catch(function(){ var box = $("epgBox"); if (box) box.innerHTML = ""; });
+    } else {
+      var box = $("epgBox"); if (box) box.innerHTML = "";
+    }
+  } else if (it.kind === "vod"){
+    var sub = (catName(it.cat) || it.cat || "Filme") + (it.year ? " · " + it.year : "") + (stars(it.rating) ? " · " + stars(it.rating) : "");
+    $("sheetBody").innerHTML = "<h2>" + esc(it.name) + "</h2><div class='subline'>" + esc(sub) + "</div>" +
+      (it.plot ? "<div class='desc'>" + esc(it.plot) + "</div>" : "");
+    play(it.url, false);
+    if (state.mode === "xc"){
+      fetchJSON(apiUrl("get_vod_info", "&vod_id=" + encodeURIComponent(it.id))).then(function(info){
+        var inf = (info && info.info) || {};
+        if (!inf.plot && !inf.description) return;
+        var body = $("sheetBody");
+        body.innerHTML = "<h2>" + esc(inf.name || it.name) + "</h2><div class='subline'>" + esc(sub) + "</div><div class='desc'>" + esc(inf.plot || inf.description) + "</div>";
+      }).catch(function(){});
+    }
+  } else if (it.kind === "series"){
+    if (state.mode === "m3u"){
+      var eps = (it.episodes || []).slice().sort(function(a,b){ return a.name.localeCompare(b.name, "pt-BR", { numeric: true }); });
+      var html = "<h2>" + esc(it.name) + "</h2><div class='subline'>" + esc(catName(it.cat) || it.cat || "Série") + " · " + eps.length + " episódios</div><div id='epList'>";
+      eps.forEach(function(ep, i){
+        html += "<button type='button' class='ep' data-url='" + esc(ep.url) + "'><span class='num'>" + (i + 1) + "</span><span><span class='t'>" + esc(ep.name) + "</span></span></button>";
+      });
+      html += "</div>";
+      $("sheetBody").innerHTML = html;
+      bindEps();
+    } else {
+      fetchJSON(apiUrl("get_series_info", "&series_id=" + encodeURIComponent(it.id))).then(function(info){
+        var inf = (info && info.info) || {};
+        var seasons = (info && info.seasons) || [];
+        var episodes = (info && info.episodes) || {};
+        var html = "<h2>" + esc(inf.name || it.name) + "</h2><div class='subline'>" + esc(catName(it.cat) || it.cat || "Série") +
+          (inf.releaseDate ? " · " + esc(String(inf.releaseDate).slice(0,4)) : "") + (stars(inf.rating || it.rating) ? " · " + stars(inf.rating || it.rating) : "") + "</div>" +
+          (inf.plot || it.plot ? "<div class='desc'>" + esc(inf.plot || it.plot) + "</div>" : "");
+        var seasonNums = Object.keys(episodes).sort(function(a,b){ return parseInt(a,10) - parseInt(b,10); });
+        if (!seasonNums.length) html += "<p style='color:var(--muted)'>Nenhum episódio encontrado.</p>";
+        seasonNums.forEach(function(sn){
+          var sName = "Temporada " + sn;
+          seasons.forEach(function(s){ if (String(s.season_number) === String(sn) && s.name) sName = s.name; });
+          html += "<div class='season'><h3>" + esc(sName) + "</h3>";
+          (episodes[sn] || []).forEach(function(ep){
+            var url = streamUrl("series", ep.id, ep.container_extension || "mp4");
+            html += "<button type='button' class='ep' data-url='" + esc(url) + "'><span class='num'>" + esc(ep.episode_num) + "</span><span><span class='t'>" + esc(ep.title || ("Episódio " + ep.episode_num)) + "</span>" +
+              (ep.info && ep.info.duration ? "<span class='d'> · " + esc(ep.info.duration) + "</span>" : "") + "</span></button>";
+          });
+          html += "</div>";
+        });
+        $("sheetBody").innerHTML = html;
+        bindEps();
+      }).catch(function(){
+        $("sheetBody").innerHTML = "<h2>" + esc(it.name) + "</h2><p style='color:var(--muted)'>Não foi possível carregar os episódios desta série.</p>";
+      });
+    }
+  }
+}
+function bindEps(){
+  document.querySelectorAll("#sheetBody .ep").forEach(function(b){
+    b.addEventListener("click", function(){ play(b.getAttribute("data-url"), false); });
+  });
+}
+</script>
+</body>
+</html>
