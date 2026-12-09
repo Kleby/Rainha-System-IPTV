@@ -8,7 +8,7 @@ Aplicativo web para assistir IPTV da Rainha System.
 - Abas **Ao Vivo**, **Filmes** e **Séries**, cada uma com suas categorias.
 - Busca em tempo real, grade com pôster/logo e player de vídeo embutido (HLS).
 - Guia de programação (EPG) nos canais ao vivo, sinopse nos filmes e temporadas/episódios nas séries (via API XC).
-- As credenciais ficam só na sessão do navegador — nada é salvo.
+- As credenciais ficam salvas neste aparelho para entrar automaticamente — toque em “Trocar de usuário” para sair.
 
 ## Como usar
 

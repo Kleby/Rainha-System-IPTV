@@ -227,7 +227,7 @@
     </form>
 
     <div class="login-err" id="loginErr"></div>
-    <p class="login-note">Suas credenciais ficam só nesta sessão, neste aparelho — nada é salvo nem enviado para outro lugar além do seu próprio servidor de IPTV.</p>
+    <p class="login-note">Suas credenciais ficam salvas neste aparelho para você entrar automaticamente — toque em “Trocar de usuário” para sair. Nada é enviado para outro lugar além do seu próprio servidor de IPTV.</p>
   </div>
 </section>
 
@@ -240,7 +240,7 @@
         <div class="exp" id="acctExp"></div>
       </div>
       <button class="btn-ghost" id="btnReload" type="button">↻ Atualizar</button>
-      <button class="btn-ghost" id="btnLogout" type="button">Sair</button>
+      <button class="btn-ghost" id="btnLogout" type="button">Trocar de usuário</button>
     </div>
     <div class="search-row">
       <input id="searchInput" type="search" placeholder="Buscar canal, filme ou série…" />
@@ -409,6 +409,47 @@ function loadM3U(){
 }
 
 /* ---------------- Entrar ---------------- */
+/* ---------------- Login persistente ----------------
+   As credenciais ficam salvas neste aparelho (localStorage) para entrar
+   automaticamente. Só saem quando o usuário toca em "Trocar de usuário". */
+var AUTH_KEY = "rainha-iptv-auth";
+function saveAuth(){
+  try {
+    var data = state.mode === "xc"
+      ? { mode: "xc", server: state.server, user: state.user, pass: state.pass }
+      : { mode: "m3u", m3uUrl: state.m3uUrl };
+    localStorage.setItem(AUTH_KEY, JSON.stringify(data));
+  } catch(e){}
+}
+function clearAuth(){ try { localStorage.removeItem(AUTH_KEY); } catch(e){} }
+function readAuth(){
+  try {
+    var raw = localStorage.getItem(AUTH_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch(e){ return null; }
+}
+function loginXC(server, user, pass){
+  state.mode = "xc"; state.server = server; state.user = user; state.pass = pass;
+  return fetchJSON(apiUrl("")).then(function(info){
+    var ui = info && info.user_info;
+    if (!ui || ui.auth === 0 || ui.auth === "0") throw new Error("Usuário ou senha incorretos (o servidor recusou o login).");
+    if (ui.status && String(ui.status).toLowerCase() !== "active") throw new Error("Assinatura com status: " + ui.status);
+    var exp = "";
+    if (ui.exp_date){
+      var d = new Date(parseInt(ui.exp_date, 10) * 1000);
+      exp = "Vence em <b>" + d.toLocaleDateString("pt-BR") + "</b>";
+    }
+    return loadXC().then(function(){ enterApp(user + " · " + server.replace(/^https?:\/\//, ""), exp); });
+  });
+}
+function loginM3U(url){
+  state.mode = "m3u"; state.m3uUrl = url;
+  return loadM3U().then(function(){
+    var host = url.replace(/^https?:\/\//, "").split("/")[0];
+    enterApp("Lista M3U · " + host, state.data.live.length + state.data.vod.length + state.data.series.length + " itens carregados");
+  });
+}
+
 function enterApp(who, expText){
   $("acctWho").textContent = who;
   $("acctExp").innerHTML = expText || "";
@@ -423,35 +464,22 @@ $("formXc").addEventListener("submit", function(ev){
   var user = $("xcUser").value.trim(), pass = $("xcPass").value;
   if (!server || !user || !pass){ loginErr("Preencha servidor, usuário e senha."); return; }
   if (!/^https?:\/\//i.test(server)) server = "http://" + server;
-  state.mode = "xc"; state.server = server; state.user = user; state.pass = pass;
   var btn = $("btnXc"); btn.disabled = true; btn.textContent = "Conectando…";
-  fetchJSON(apiUrl("")).then(function(info){
-    var ui = info && info.user_info;
-    if (!ui || ui.auth === 0 || ui.auth === "0") throw new Error("Usuário ou senha incorretos (o servidor recusou o login).");
-    if (ui.status && String(ui.status).toLowerCase() !== "active") throw new Error("Assinatura com status: " + ui.status);
-    var exp = "";
-    if (ui.exp_date){
-      var d = new Date(parseInt(ui.exp_date, 10) * 1000);
-      exp = "Vence em <b>" + d.toLocaleDateString("pt-BR") + "</b>";
-    }
-    return loadXC().then(function(){ enterApp(user + " · " + server.replace(/^https?:\/\//, ""), exp); });
-  }).catch(function(e){ loginErr(e.message || "Falha ao entrar."); })
+  loginXC(server, user, pass).then(function(){ saveAuth(); })
+    .catch(function(e){ loginErr(e.message || "Falha ao entrar."); })
     .then(function(){ btn.disabled = false; btn.textContent = "Entrar e carregar"; });
 });
 $("formM3u").addEventListener("submit", function(ev){
   ev.preventDefault(); hideLoginErr();
   var url = $("m3uUrl").value.trim();
   if (!url){ loginErr("Cole a URL da lista M3U."); return; }
-  state.mode = "m3u"; state.m3uUrl = url;
   var btn = $("btnM3u"); btn.disabled = true; btn.textContent = "Carregando lista…";
-  loadM3U().then(function(){
-    var host = url.replace(/^https?:\/\//, "").split("/")[0];
-    enterApp("Lista M3U · " + host, state.data.live.length + state.data.vod.length + state.data.series.length + " itens carregados");
-  }).catch(function(e){ loginErr(e.message || "Falha ao carregar a lista."); })
+  loginM3U(url).then(function(){ saveAuth(); })
+    .catch(function(e){ loginErr(e.message || "Falha ao carregar a lista."); })
     .then(function(){ btn.disabled = false; btn.textContent = "Carregar lista"; });
 });
 $("btnLogout").addEventListener("click", function(){
-  stopPlayer(); closeSheet();
+  stopPlayer(); closeSheet(); clearAuth();
   state.data = { live: [], vod: [], series: [] };
   state.cats = { live: [], vod: [], series: [] };
   state.search = ""; $("searchInput").value = "";
@@ -464,6 +492,33 @@ $("btnReload").addEventListener("click", function(){
   p.then(function(){ updateCounts(); renderCats(); renderGrid(); })
    .catch(function(e){ setStatus("Erro ao atualizar: " + e.message); });
 });
+
+/* ---------------- Entrada automática (login salvo) ---------------- */
+(function autoLogin(){
+  var a = readAuth();
+  if (!a) return;
+  if (a.mode === "xc"){
+    setMode("xc");
+    if (a.server === "http://ded30.com" || a.server === "http://ded34.com"){ $("serverSel").value = a.server; $("customServerField").classList.add("hidden"); }
+    else { $("serverSel").value = "custom"; $("customServerField").classList.remove("hidden"); $("serverCustom").value = a.server; }
+    $("xcUser").value = a.user || "";
+    $("xcPass").value = a.pass || "";
+  } else {
+    setMode("m3u");
+    $("m3uUrl").value = a.m3uUrl || "";
+  }
+  var p = a.mode === "xc" ? loginXC(a.server, a.user, a.pass) : loginM3U(a.m3uUrl);
+  p.then(function(){ saveAuth(); })
+   .catch(function(e){
+     var msg = (e && e.message) || "";
+     if (/incorretos|status|nenhuma lista|M3U v\u00e1lida|vazia/i.test(msg)){
+       clearAuth();
+       loginErr("A sess\u00e3o salva n\u00e3o \u00e9 mais v\u00e1lida. Entre novamente.");
+     } else {
+       loginErr(msg || "N\u00e3o foi poss\u00edvel entrar automaticamente. Toque em entrar para tentar de novo.");
+     }
+   });
+})();
 
 /* ---------------- Abas / categorias / busca ---------------- */
 document.querySelectorAll("nav.tabs button").forEach(function(b){
