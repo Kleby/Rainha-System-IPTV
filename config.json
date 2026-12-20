@@ -1,11 +1,11 @@
 {
   "server": "http://ded30.com",
-  "whatsapp": "5581999999999",
-  "whatsapp_message": "Olá! Quero fazer um teste grátis.",
+  "whatsapp": "5587981662214",
+  "whatsapp_message": "Olá! Quero fazer um teste grátis do IPTV.",
   "prices": {
-    "monthly": "R$ 30,00",
-    "quarterly": "R$ 80,00",
-    "semiannual": "R$ 150,00"
+    "monthly": "R$ 20,00",
+    "quarterly": "R$ 45,00",
+    "semiannual": "R$ 70,00"
   },
   "note": "Teste grátis por 24 horas."
 }
